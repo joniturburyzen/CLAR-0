@@ -682,7 +682,7 @@ function renderSource(src,ds){
   const opts=[["diario","Mi diario",pl(D.guardias.length,"guardia","guardias")],["hist","Histórico",hist?hist.rows.reduce((t,r)=>t+(r.n||1),0).toLocaleString("es-ES")+" casos":"sin datos"],["ambos","Histórico + diario",""]];
   $("#srcSeg").innerHTML=opts.map(([v,l,c])=>`<button type="button" class="chip" data-src="${v}" aria-pressed="${src===v}">${l}${c?` <span class="c">${esc(c)}</span>`:""}</button>`).join("");
   const partes=[];
-  if(src==="diario"||(src==="ambos"&&D.guardias.length))partes.push(`${pl(D.guardias.length,"guardia","guardias")} de tu diario`);
+  if(src!=="hist")partes.push(`${pl(D.guardias.length,"guardia","guardias")} de tu diario`);
   if(src!=="diario"&&hist)partes.push(`datos del hospital del ${hist.meta.from} al ${hist.meta.to}`);
   let t=partes.length?`Solo datos reales: ${partes.join(" y ")}. ${nf(ds.hours,0)} horas observadas (${pl(Math.round(ds.hours/24),"día","días")}).`:"";
   if(ds.fuera)t+=` ${pl(ds.fuera,"aviso no cuenta porque no cae","avisos no cuentan porque no caen")} en ninguna guardia registrada.`;
@@ -794,7 +794,7 @@ function renderGNow(){
   const now=new Date(),D=diario();
   const cur=D.guardias.map(g=>[g,guardiaRange(g)]).find(([,r])=>r&&now>=r[0]&&now<r[1]);
   const el=$("#gNow");
-  if(cur){const n=avisosEnRango(cur[1]);const left=Math.max(0,Math.round((cur[1][1]-now)/36e5));el.innerHTML=`<div class="gnow"><span class="small muted">Guardia en curso</span><b>${esc(fmtRange(cur[1]))}</b><span class="small">${pl(n,"aviso registrado","avisos registrados")} · ${left<1?"termina en menos de una hora":"quedan unas "+left+" h"}</span></div>`;}
+  if(cur){const n=avisosEnRango(cur[1]);const left=Math.max(0,Math.round((cur[1][1]-now)/36e5));el.innerHTML=`<div class="gnow"><span class="small muted">Guardia en curso</span><b>${esc(fmtRange(cur[1]))}</b><span class="small">${pl(n,"aviso registrado","avisos registrados")} · ${left<1?"termina en menos de una hora":"quedan unas "+left+" h"}</span></div>`;$("#gDetails").open=false;}
   else{el.innerHTML=`<div class="gnow off"><span class="small muted">Ahora no hay ninguna guardia registrada en curso.</span><button class="btn block" type="button" id="gStartToday">${new Date().getHours()<8?"Registrar la guardia de ayer 08:00 → hoy 08:00":"Registrar guardia de hoy (08:00 → mañana 08:00)"}</button></div>`;}
 }
 function renderDiario(){
@@ -945,7 +945,7 @@ async function doBackup(){
       catch(e){if(e&&e.name==="AbortError"){toast("No se ha guardado la copia.");return;}}
     }
   }
-  if(await offerFile(name,text)){markBackup();toast("Copia guardada. Búscala en Descargas y guárdala también en tu correo o Drive.");}
+  if(await offerFile(name,text)){markBackup();toast("Copia guardada en Descargas.");}
 }
 document.addEventListener("click",ev=>{if(ev.target.closest("[data-backup]"))doBackup();});
 
@@ -956,17 +956,14 @@ $("#restoreIn").addEventListener("change",async ev=>{
     const h=(rows[0]||[]).map(x=>norm(x));const col=k=>h.indexOf(norm(k));
     if(col("tipo")<0||col("fecha")<0){toast("Ese archivo no es una copia del diario.");return;}
     const g=(r,k)=>{const i=col(k);return i>=0?String(r[i]??"").trim():"";};
-    const fx=v=>{const d=parseFecha(v);return d?ymd(d):"";};
-    const hx=v=>{const t=parseHora(v);return t?`${pad(t[0])}:${pad(t[1])}`:"";};
     const D=diario();const ids=new Set([...D.avisos,...D.guardias].map(x=>x.id));
     const gk=new Set(D.guardias.map(x=>x.fecha+x.inicio)),ak=new Set(D.avisos.map(x=>x.fecha+x.hora+x.motivo+x.zona));
     let nG=0,nA=0,skip=0;
     for(const r of rows.slice(1)){
       const tipo=norm(g(r,"tipo"));const id=g(r,"id")||uid();
-      if(tipo==="guardia"){const o={id,fecha:fx(g(r,"fecha")),inicio:hx(g(r,"hora")),fin:hx(g(r,"fin"))};
-        const rr=o.fecha&&o.inicio&&o.fin?guardiaRange(o):null;
-        if(ids.has(id)||gk.has(o.fecha+o.inicio)||!rr||diario().guardias.some(x=>{const q=guardiaRange(x);return q&&rr[0]<q[1]&&q[0]<rr[1];})){skip++;continue;}if(await saveItem("guardias",o,true)){nG++;gk.add(o.fecha+o.inicio);}}
-      else if(tipo==="aviso"){const t=parseInt(g(r,"triaje"),10);const o={id,fecha:fx(g(r,"fecha")),hora:hx(g(r,"hora")),zona:g(r,"zona"),area:g(r,"area")||MOTIVO_AREA[g(r,"motivo")]||"Otro",motivo:g(r,"motivo"),triaje:t>=1&&t<=5?t:null,origen:g(r,"origen"),resolucion:g(r,"resolucion"),edad:g(r,"edad_grupo"),creado:new Date().toISOString()};
+      if(tipo==="guardia"){const o={id,fecha:g(r,"fecha"),inicio:g(r,"hora"),fin:g(r,"fin")};
+        if(ids.has(id)||gk.has(o.fecha+o.inicio)||!guardiaRange(o)){skip++;continue;}if(await saveItem("guardias",o,true)){nG++;gk.add(o.fecha+o.inicio);}}
+      else if(tipo==="aviso"){const t=parseInt(g(r,"triaje"),10);const o={id,fecha:g(r,"fecha"),hora:g(r,"hora"),zona:g(r,"zona"),area:g(r,"area")||MOTIVO_AREA[g(r,"motivo")]||"Otro",motivo:g(r,"motivo"),triaje:t>=1&&t<=5?t:null,origen:g(r,"origen"),resolucion:g(r,"resolucion"),edad:g(r,"edad_grupo"),creado:new Date().toISOString()};
         const k=o.fecha+o.hora+o.motivo+o.zona;if(ids.has(id)||ak.has(k)||!parseLocal(`${o.fecha}T${o.hora}`)){skip++;continue;}if(await saveItem("avisos",o,true)){nA++;ak.add(k);}}
     }
     renderDiario();renderAll();
@@ -1356,7 +1353,6 @@ setBackend("pending");
 renderHist();
 idbGet("hist").then(h=>{if(h&&h.rows&&h.meta){hist=h;renderHist();renderAll();}});
 initStore();
-{const n0=local.avisos.length+local.guardias.length;if(n0&&lsGet(LS_BACKUP)==null&&lsGet(LS_DIRTY)==null){lsSet(LS_DIRTY,n0);lsSet(LS_FIRST,Date.now());renderBackupInfo();}}
 setInterval(()=>{if(!$("#tab-diario").hidden){renderGNow();renderBackupInfo();}},60000);
 if(!lsGet(LS_TUT))openTut(true);
 }
